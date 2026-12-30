@@ -13,12 +13,12 @@
 use std::ffi::{c_char, c_void};
 use std::ptr::NonNull;
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationOptions, NSApplicationDidBecomeActiveNotification, NSRunningApplication,
-    NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification, NSWorkspace,
+    NSBackingStoreType, NSEventMask, NSWindowStyleMask, NSWorkspace,
     NSWorkspaceDidActivateApplicationNotification,
 };
 use objc2_foundation::{NSNotificationCenter, NSNotificationName};
@@ -33,6 +33,11 @@ const LABEL: &str = "main";
 const EXIT_TIMEOUT: Duration = Duration::from_millis(1500);
 /// 画面が描けたという知らせ（dive_ready）が来なくても、この時間が過ぎたら見せる
 const READY_TIMEOUT: Duration = Duration::from_millis(300);
+/// キー入力を奪われてから取り戻すまでの間。ほかのアプリへの切り替えなら、このあいだに前面のアプリが変わる
+const KEY_RECLAIM_DELAY: Duration = Duration::from_millis(50);
+/// 取り戻してもすぐ奪い返してくる相手と取り合いを続けないよう、この時間のうちに取り戻す回数を限る
+const KEY_RECLAIM_WINDOW: Duration = Duration::from_secs(1);
+const KEY_RECLAIM_LIMIT: u32 = 3;
 
 extern "C" {
     fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
@@ -86,6 +91,8 @@ struct DiveState {
     show_when_attached: bool,
     /// 前に使っていたアプリが分からないまま隠した。消える演出が終わったら Sate ごと隠し、macOS に前のアプリを前面にしてもらう
     hide_app_after_exit: bool,
+    /// キー入力を取り戻し始めた時刻と、それからの回数（`reclaim_key`）
+    key_reclaims: Option<(Instant, u32)>,
 }
 
 /// パネルを作る。メインスレッドで呼ぶこと。ホットキーは `set_hotkey` で登録する。
@@ -98,6 +105,7 @@ pub fn setup(app: &AppHandle, show_at_launch: bool) -> Result<(), Box<dyn std::e
         attached: false,
         show_when_attached: show_at_launch,
         hide_app_after_exit: false,
+        key_reclaims: None,
     }));
 
     let window = app.get_webview_window(LABEL).ok_or("Sate の画面が見つからない")?;
@@ -132,37 +140,79 @@ pub fn setup(app: &AppHandle, show_at_launch: bool) -> Result<(), Box<dyn std::e
         app,
         |app| on_main_thread_later(app, on_became_active),
     );
-    // キー入力の届け先が変わったら、パネルの重なり順を合わせる
-    for name in unsafe { [NSWindowDidResignKeyNotification, NSWindowDidBecomeKeyNotification] } {
-        observe(&NSNotificationCenter::defaultCenter(), name, app, |app| on_main_thread_later(app, update_level));
-    }
+    watch_key_theft(app);
     Ok(())
 }
 
-/// Raycast や Spotlight のような入力窓は、前面のアプリを変えずにキー入力だけを受け取る。Sate の画面はそれらより上のレベルに
-/// あるので、窓が下に隠れて見えないまま、打った文字がそちらへ流れてしまう（Sate に何も書けなくなったように見える）。
-/// そのあいだだけ Sate を下げて窓を見せ、キー入力が戻ったら元のレベルに戻す
-fn update_level(app: &AppHandle) {
-    if !app.state::<Mutex<DiveState>>().lock().unwrap().shown {
-        // 消える演出の途中は変えない（メニューバーや Dock が先に現れてしまう）。出すときに戻す
-        return;
-    }
+/// キー入力をほかのアプリの入力窓に奪われたら、取り戻す（`reclaim_key`）。
+///
+/// 前面のままキー入力だけを奪われても、AppKit はウィンドウに何も知らせない（`NSWindowDidResignKeyNotification` は来ず、
+/// `isKeyWindow` も true のまま）。WindowServer からアプリへ届くイベント（種類 21、subtype 0x4000。文書化されていない）でだけ分かる
+fn watch_key_theft(app: &AppHandle) {
+    const PROCESS_NOTIFICATION: usize = 21;
+    const KEY_FOCUS_LOST: i16 = 0x4000;
+    let handle = app.clone();
+    let block = RcBlock::new(move |event: NonNull<NSEvent>| {
+        let e = unsafe { event.as_ref() };
+        if e.r#type().0 == PROCESS_NOTIFICATION && e.subtype().0 == KEY_FOCUS_LOST {
+            let handle = handle.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(KEY_RECLAIM_DELAY);
+                let app = handle.clone();
+                let _ = handle.run_on_main_thread(move || reclaim_key(&app));
+            });
+        }
+        event.as_ptr()
+    });
+    // 監視はアプリが終わるまで外さない
+    let monitor = unsafe {
+        NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask(1 << PROCESS_NOTIFICATION), &block)
+    };
+    std::mem::forget(monitor);
+}
+
+/// Raycast や Spotlight のような入力窓は、前面のアプリを変えずにキー入力だけを奪う。Sate の画面のほうが上のレベルにあるので、
+/// 窓は下に隠れて見えないまま、打った文字がそちらへ流れてしまう。Sate が出ているあいだは、すぐに取り戻す。
+/// 入力窓のほうは、キー入力を失うと自分で閉じる
+fn reclaim_key(app: &AppHandle) {
     let (Ok(panel), Some(mtm)) = (app.get_webview_panel(LABEL), objc2::MainThreadMarker::new()) else {
         return;
     };
     let window: &objc2_app_kit::NSWindow = panel.as_panel();
-    if window.isKeyWindow() {
-        panel.set_level(PanelLevel::Status.value());
-        return;
-    }
-    // Sate の別の窓（フォルダを選ぶダイアログなど）が受け取っているときと、ほかのアプリに切り替わったときは下げない
+    let mutex = app.state::<Mutex<DiveState>>();
+    let mut state = mutex.lock().unwrap();
+    // ほかのアプリに切り替わったなら隠す（setup の通知）
     let sate_is_front = NSWorkspace::sharedWorkspace()
         .frontmostApplication()
         .is_some_and(|front| front.processIdentifier() == std::process::id() as i32);
-    if sate_is_front && NSApplication::sharedApplication(mtm).keyWindow().is_none() {
-        // ふつうのウィンドウよりは上、入力窓（Raycast は 8、Spotlight は 23）よりは下
-        panel.set_level(PanelLevel::Floating.value());
+    // 奪われても AppKit の上ではキーのまま。キーでないなら、Sate の別の窓（フォルダを選ぶダイアログなど）が受け取っている
+    if !state.shown || !sate_is_front || !window.isKeyWindow() {
+        return;
     }
+    let (since, count) = match state.key_reclaims {
+        Some((since, count)) if since.elapsed() < KEY_RECLAIM_WINDOW => (since, count),
+        _ => (Instant::now(), 0),
+    };
+    if count >= KEY_RECLAIM_LIMIT {
+        return;
+    }
+    state.key_reclaims = Some((since, count + 1));
+    drop(state);
+    // AppKit の上ではキーのままなので、makeKeyWindow を呼んでも何も起きない。見えない窓をいったんキーにしてから戻す
+    let helper = NSPanel::initWithContentRect_styleMask_backing_defer(
+        mtm.alloc(),
+        objc2_foundation::NSRect::new(window.frame().origin, objc2_foundation::NSSize::new(1.0, 1.0)),
+        NSWindowStyleMask::Titled | NSWindowStyleMask::NonactivatingPanel,
+        NSBackingStoreType::Buffered,
+        false,
+    );
+    unsafe { helper.setReleasedWhenClosed(false) };
+    helper.setAlphaValue(0.0);
+    helper.setIgnoresMouseEvents(true);
+    helper.setCollectionBehavior(window.collectionBehavior());
+    helper.makeKeyAndOrderFront(None);
+    window.makeKeyWindow();
+    helper.orderOut(None);
 }
 
 fn observe(center: &NSNotificationCenter, name: &'static NSNotificationName, app: &AppHandle, handler: fn(&AppHandle)) {
@@ -290,8 +340,6 @@ pub fn show(app: &AppHandle) {
         // 隠れているあいだ（ほかのアプリを使っているときなど）WebKit は描くのを止めていて、出した最初の 1 コマが
         // 灰色になる。画面の JS が 1 コマ描いたと知らせてくる（dive_ready）まで透明にしておく
         window.setAlphaValue(0.0);
-        // 入力窓を見せるために下げたまま隠していたら、戻す（update_level）
-        panel.set_level(PanelLevel::Status.value());
         // 消える演出の途中（パネルが出たまま）に出し直すと、キーにしても WebKit がキー入力を受け取れるようにならない。
         // いったん画面から外してから出す（透明にしてあるので、一瞬消えて見えるだけ）
         if window.isVisible() {

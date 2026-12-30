@@ -43,9 +43,10 @@ Sate の画面は一つだけで、ふだんは隠れている。呼び出すと
 - ウィンドウの影は切る（`tauri.conf.json` の `shadow: false`）。枠の無いウィンドウでも macOS は影を付け、画面の端に 1px の明るい線が出る
 - ウィンドウレベルは Status（25）。メニューバー（24）と常時表示の Dock（20）より上に出て、画面全体を覆う。
   IME の変換候補の窓はさらに上に出る（実機で確認済み）
-- Raycast（レベル 8）や Spotlight（23）の入力窓は、前面のアプリを変えずにキー入力だけを受け取る。Sate の下に隠れて見えないまま、
-  打った文字がそちらへ流れないよう、キー入力がほかへ移っているあいだだけ Sate を Floating（3）に下げて窓を見せ、
-  戻ったら Status に戻す（`update_level`）。下げているあいだはメニューバーと Dock も見える
+- Raycast や Spotlight の入力窓は、前面のアプリを変えずにキー入力だけを奪う。Sate より下のレベルなので、隠れて見えないまま
+  打った文字がそちらへ流れてしまう。Sate が出ているあいだは、奪われたらすぐ取り戻す（`reclaim_key`）。奪われたことは AppKit の
+  通知では分からず、WindowServer からのイベントで知る（`watch_key_theft`、実機で確認済み）。入力窓はキー入力を失うと
+  自分で閉じるので、Sate の上では使えない
 - 出すとき・隠すときに前面にするアプリ：ほかのアプリが前面に来るたび（`NSWorkspaceDidActivateApplicationNotification`）と
   出す直前に、Sate 以外の前面のアプリを覚えておき、隠すときにそれを前面に戻す。分からないときは Sate が前面をやめて macOS に任せる
 - Sate が前面に来たら（`NSApplicationDidBecomeActiveNotification`）出す。`Cmd+Tab` と、前面でないときの Dock のクリックはこれで出る。
