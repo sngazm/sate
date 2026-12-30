@@ -1,11 +1,17 @@
+/* 長いタイトルは折り返して全部見せる。textarea は中身に合わせて伸びないので、
+   同じ組み方の見えない写しを重ねて、その高さに合わせる */
 .title-input-area {
+  display: grid;
   padding-bottom: 20px;
   pointer-events: auto;
 }
 
-.title-input {
+.title-input,
+.title-input-mirror {
+  grid-area: 1 / 1;
   display: block;
   width: 100%;
+  min-width: 0;
   background: none;
   border: none;
   border-bottom: 1px solid transparent;
@@ -19,7 +25,22 @@
   caret-color: var(--text);
   font-feature-settings: 'palt' 1, 'kern' 1;
   letter-spacing: 0.02em;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-break: strict;
   transition: border-color 0.4s ease;
+}
+
+.title-input {
+  height: 100%;
+  resize: none;
+  overflow: hidden;
+}
+
+.title-input-mirror {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .title-input-area:hover .title-input,

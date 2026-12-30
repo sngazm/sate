@@ -52,7 +52,8 @@ html.dive .editor-wrapper {
 }
 
 html.dive .app [contenteditable],
-html.dive .app input {
+html.dive .app input,
+html.dive .app textarea.title-input {
   caret-color: var(--dive-caret, var(--text));
 }
 

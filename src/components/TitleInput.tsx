@@ -18,6 +18,30 @@ function firstTextblockStart(doc: ProseNode): number | null {
   return found;
 }
 
+/**
+ * タイトル欄のカーソルが、見た目の最後の行にあるか。textarea からは行の位置が取れないので、
+ * 同じ形で重ねてある写し（.title-input-mirror）の文字の位置で見る。
+ *
+ * 折り返し位置は「前の行の右端」にも「次の行の先頭」にもなり、どちらに描いているかは分からない。
+ * そのときは最後の行ではないとみなす（行の途中から本文へ飛ぶより、↓ をもう一度押すほうがよい）。
+ */
+function caretOnLastLine(textarea: HTMLTextAreaElement, mirror: HTMLElement): boolean {
+  const text = mirror.firstChild;
+  const { value, selectionEnd: caret } = textarea;
+  if (!(text instanceof Text) || caret >= value.length) return true;
+  const bottomOf = (index: number) => {
+    const range = document.createRange();
+    range.setStart(text, index);
+    range.setEnd(text, index + 1);
+    const rects = range.getClientRects();
+    return rects.length > 0 ? rects[rects.length - 1].bottom : null;
+  };
+  const last = bottomOf(value.length - 1);
+  const before = bottomOf(Math.max(0, caret - 1));
+  if (last === null || before === null) return true;
+  return last - before < 2;
+}
+
 interface TitleInputProps {
   value: string | null;
   onChange: (title: string | null) => void;
@@ -25,14 +49,16 @@ interface TitleInputProps {
 }
 
 export default function TitleInput({ value, onChange, editorViewRef }: TitleInputProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const mirrorRef = useRef<HTMLDivElement>(null);
   // WebKit では変換確定の Enter の keydown が compositionend の後に届き、isComposing が false になる。
   // compositionend から少しの間は変換中とみなして、その Enter を拾わないようにする（FindBar と同じ）。
   const composingRef = useRef(false);
 
   const handleChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const v = e.target.value;
+    (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+      // タイトルは 1 行の文字列。貼り付けなどで入った改行は取り除く
+      const v = e.target.value.replace(/[\r\n]+/g, '');
       onChange(v || null);
     },
     [onChange]
@@ -41,7 +67,12 @@ export default function TitleInput({ value, onChange, editorViewRef }: TitleInpu
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     // IME 変換中のキーは IME に任せる（確定の Enter・候補選択の ↓・取り消しの Esc で本文へ移ったり抜けたりしないように）
     if (composingRef.current || e.nativeEvent.isComposing || e.keyCode === 229) return;
-    if (e.key === 'Enter' || e.key === 'ArrowDown') {
+    const toEditor =
+      e.key === 'Enter' ||
+      // 折り返しているときの ↓ は、最後の行に着くまでタイトルの中で動かす
+      (e.key === 'ArrowDown' &&
+        (!inputRef.current || !mirrorRef.current || caretOnLastLine(inputRef.current, mirrorRef.current)));
+    if (toEditor) {
       e.preventDefault();
       const editor = document.querySelector('.ProseMirror') as HTMLElement | null;
       editor?.focus();
@@ -86,10 +117,10 @@ export default function TitleInput({ value, onChange, editorViewRef }: TitleInpu
 
   return (
     <div className="title-input-area">
-      <input
+      <textarea
         ref={inputRef}
         className="title-input"
-        type="text"
+        rows={1}
         value={value ?? ''}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
@@ -101,6 +132,8 @@ export default function TitleInput({ value, onChange, editorViewRef }: TitleInpu
         spellCheck={false}
         autoComplete="off"
       />
+      {/* 折り返した高さを決めるための見えない写し。末尾の空白だけの行や空のタイトルでも高さが出るよう、幅の無い文字を足す */}
+      <div ref={mirrorRef} className="title-input-mirror" aria-hidden="true">{(value ?? '') + '\u200b'}</div>
     </div>
   );
 }

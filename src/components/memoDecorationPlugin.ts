@@ -120,11 +120,19 @@ export function createMemoPlugin(
       }, 50);
       setTimeout(() => clearInterval(initTimer), 3000);
 
+      // タイトルが折り返して高さが変わると、本文は編集していなくても上下に動くので、そのときも合わせ直す
+      const resizeObserver = new ResizeObserver(() => {
+        if (!editorView.isDestroyed) syncDOM(editorView);
+      });
+      const titleArea = document.querySelector('.title-input-area');
+      if (titleArea) resizeObserver.observe(titleArea);
+
       return {
         update(view) { syncDOM(view); },
         destroy() {
           clearInterval(initTimer);
           observer?.disconnect();
+          resizeObserver.disconnect();
         },
       };
     },
