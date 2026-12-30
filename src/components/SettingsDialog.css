@@ -193,7 +193,19 @@
 .settings-actions {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
   gap: 8px;
+}
+
+/* いま動いている Sate のバージョンとコミット番号。選んでコピーできる */
+.settings-version {
+  margin-right: auto;
+  font-family: 'YuGothic', 'Yu Gothic', sans-serif;
+  font-size: 11px;
+  color: var(--text-muted);
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
 }
 
 .settings-btn {

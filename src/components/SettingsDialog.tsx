@@ -284,6 +284,9 @@ export default function SettingsDialog({
         </div>
 
         <div className="settings-actions">
+          <div className="settings-version">
+            バージョン {__APP_VERSION__}{__APP_COMMIT__ && ` (${__APP_COMMIT__})`}
+          </div>
           <button className="settings-btn settings-btn-cancel" onClick={onClose}>
             キャンセル
           </button>
