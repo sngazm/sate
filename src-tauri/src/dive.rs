@@ -35,9 +35,12 @@ const READY_TIMEOUT: Duration = Duration::from_millis(300);
 
 extern "C" {
     fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+    fn kill(pid: i32, signal: i32) -> i32;
 }
 /// `dlsym` で、読み込み済みのすべてのライブラリから探す（macOS の `RTLD_DEFAULT`）
 const RTLD_DEFAULT: *mut c_void = -2isize as *mut c_void;
+/// `kill` のエラー：そのプロセスは無い
+const ESRCH: i32 = 3;
 
 type MainConnectionId = unsafe extern "C" fn() -> i32;
 type SetWindowBackgroundBlurRadius = unsafe extern "C" fn(connection: i32, window: u32, radius: i32) -> i32;
@@ -120,12 +123,13 @@ pub fn setup(app: &AppHandle, show_at_launch: bool) -> Result<(), Box<dyn std::e
         app.state::<Mutex<DiveState>>().lock().unwrap().previous_app = Some(pid);
         on_main_thread_later(app, hide);
     });
-    // Sate が前面に来たら（Cmd+Tab、Dock のクリックなど）出す。出すときに自分で前面にしたぶんは、もう出ているので何もしない
+    // Sate が前面に来たら（Cmd+Tab、Dock のクリックなど）出す。出すときに自分で前面にしたぶんは、もう出ているので何もしない。
+    // 前面だったアプリの終了で前面に回ってきただけなら出さない
     observe(
         &NSNotificationCenter::defaultCenter(),
         unsafe { NSApplicationDidBecomeActiveNotification },
         app,
-        |app| on_main_thread_later(app, show),
+        |app| on_main_thread_later(app, on_became_active),
     );
     Ok(())
 }
@@ -150,6 +154,36 @@ fn on_main_thread_later(app: &AppHandle, f: fn(&AppHandle)) {
 fn other_front_app() -> Option<i32> {
     let pid = NSWorkspace::sharedWorkspace().frontmostApplication()?.processIdentifier();
     (pid != std::process::id() as i32).then_some(pid)
+}
+
+/// プロセスがもう無いか。`NSRunningApplication` は終了を知るのが遅れ、前面が移った時点ではまだ生きている扱いのことがあるので、
+/// OS に直接聞く（シグナル 0 は存在の確認だけで、何も送らない）
+fn process_gone(pid: i32) -> bool {
+    unsafe { kill(pid, 0) != 0 && std::io::Error::last_os_error().raw_os_error() == Some(ESRCH) }
+}
+
+/// Sate が前面に来たら出す。ただし前面だったアプリが終了して、macOS が次のアプリとして Sate を選んだだけなら、
+/// 出さずに前面を macOS に返す（前面のまま隠れていると、次の `Cmd+Q` が見えない Sate を終わらせてしまう）
+fn on_became_active(app: &AppHandle) {
+    let mutex = app.state::<Mutex<DiveState>>();
+    let previous_quit = {
+        let state = mutex.lock().unwrap();
+        !state.shown && state.previous_app.is_some_and(process_gone)
+    };
+    if !previous_quit {
+        show(app);
+        return;
+    }
+    let on_screen = app.get_webview_panel(LABEL).is_ok_and(|panel| {
+        let window: &objc2_app_kit::NSWindow = panel.as_panel();
+        window.isVisible()
+    });
+    if on_screen {
+        // 消える演出の途中。演出は途切れさせず、終わってから Sate ごと隠す
+        mutex.lock().unwrap().hide_app_after_exit = true;
+    } else if let Some(mtm) = objc2::MainThreadMarker::new() {
+        NSApplication::sharedApplication(mtm).hide(None);
+    }
 }
 
 /// ホットキーを登録し直す。`None` なら外す（ホットキーを使わないとき、設定画面でキーを記録している間）。
