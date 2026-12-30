@@ -18,7 +18,8 @@ use std::time::Duration;
 use block2::RcBlock;
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationOptions, NSApplicationDidBecomeActiveNotification, NSRunningApplication,
-    NSWorkspace, NSWorkspaceDidActivateApplicationNotification,
+    NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification, NSWorkspace,
+    NSWorkspaceDidActivateApplicationNotification,
 };
 use objc2_foundation::{NSNotificationCenter, NSNotificationName};
 use tauri::{AppHandle, Emitter, Manager};
@@ -131,7 +132,37 @@ pub fn setup(app: &AppHandle, show_at_launch: bool) -> Result<(), Box<dyn std::e
         app,
         |app| on_main_thread_later(app, on_became_active),
     );
+    // キー入力の届け先が変わったら、パネルの重なり順を合わせる
+    for name in unsafe { [NSWindowDidResignKeyNotification, NSWindowDidBecomeKeyNotification] } {
+        observe(&NSNotificationCenter::defaultCenter(), name, app, |app| on_main_thread_later(app, update_level));
+    }
     Ok(())
+}
+
+/// Raycast や Spotlight のような入力窓は、前面のアプリを変えずにキー入力だけを受け取る。Sate の画面はそれらより上のレベルに
+/// あるので、窓が下に隠れて見えないまま、打った文字がそちらへ流れてしまう（Sate に何も書けなくなったように見える）。
+/// そのあいだだけ Sate を下げて窓を見せ、キー入力が戻ったら元のレベルに戻す
+fn update_level(app: &AppHandle) {
+    if !app.state::<Mutex<DiveState>>().lock().unwrap().shown {
+        // 消える演出の途中は変えない（メニューバーや Dock が先に現れてしまう）。出すときに戻す
+        return;
+    }
+    let (Ok(panel), Some(mtm)) = (app.get_webview_panel(LABEL), objc2::MainThreadMarker::new()) else {
+        return;
+    };
+    let window: &objc2_app_kit::NSWindow = panel.as_panel();
+    if window.isKeyWindow() {
+        panel.set_level(PanelLevel::Status.value());
+        return;
+    }
+    // Sate の別の窓（フォルダを選ぶダイアログなど）が受け取っているときと、ほかのアプリに切り替わったときは下げない
+    let sate_is_front = NSWorkspace::sharedWorkspace()
+        .frontmostApplication()
+        .is_some_and(|front| front.processIdentifier() == std::process::id() as i32);
+    if sate_is_front && NSApplication::sharedApplication(mtm).keyWindow().is_none() {
+        // ふつうのウィンドウよりは上、入力窓（Raycast は 8、Spotlight は 23）よりは下
+        panel.set_level(PanelLevel::Floating.value());
+    }
 }
 
 fn observe(center: &NSNotificationCenter, name: &'static NSNotificationName, app: &AppHandle, handler: fn(&AppHandle)) {
@@ -259,6 +290,8 @@ pub fn show(app: &AppHandle) {
         // 隠れているあいだ（ほかのアプリを使っているときなど）WebKit は描くのを止めていて、出した最初の 1 コマが
         // 灰色になる。画面の JS が 1 コマ描いたと知らせてくる（dive_ready）まで透明にしておく
         window.setAlphaValue(0.0);
+        // 入力窓を見せるために下げたまま隠していたら、戻す（update_level）
+        panel.set_level(PanelLevel::Status.value());
         // 消える演出の途中（パネルが出たまま）に出し直すと、キーにしても WebKit がキー入力を受け取れるようにならない。
         // いったん画面から外してから出す（透明にしてあるので、一瞬消えて見えるだけ）
         if window.isVisible() {
