@@ -18,6 +18,7 @@ use objc2_image_io::{
 };
 use serde::Serialize;
 use tauri::ipc::{InvokeBody, Request, Response};
+use tauri::AppHandle;
 
 /// 一覧に出す画像の数の上限（新しい順）
 const RECENT_LIMIT: usize = 400;
@@ -46,7 +47,11 @@ pub struct RecentImages {
 /// デスクトップ・ダウンロード・スクリーンショットの保存先にある画像を、新しい順に返す。サブフォルダは見ない。
 /// 初めて読むときは macOS がフォルダごとにアクセスの許可を求め、答えるまでここで待つ（メインスレッドでは動かさない）
 #[tauri::command(async)]
-pub fn recent_images() -> Result<RecentImages, String> {
+pub fn recent_images(app: AppHandle) -> Result<RecentImages, String> {
+    crate::dive::allow_permission_prompt(&app, list_recent_images)
+}
+
+fn list_recent_images() -> Result<RecentImages, String> {
     let home = PathBuf::from(std::env::var_os("HOME").ok_or("ホームフォルダが分かりません")?);
     let mut folders = vec![
         (home.join("Desktop"), "デスクトップ".to_string()),

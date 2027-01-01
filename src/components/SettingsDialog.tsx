@@ -279,7 +279,7 @@ export default function SettingsDialog({
           />
           <div className="settings-hint">
             「公開」で実行するシェルコマンド。公開用 md のパスを $SATE_FILE、ファイル名を $SATE_SLUG、
-            タイトルを $SATE_TITLE で受け取る。空欄なら公開機能は無効。
+            タイトルを $SATE_TITLE、画像を入れたフォルダを $SATE_IMAGES で受け取る。空欄なら公開機能は無効。
           </div>
         </div>
 

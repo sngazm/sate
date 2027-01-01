@@ -93,6 +93,8 @@ struct DiveState {
     hide_app_after_exit: bool,
     /// キー入力を取り戻し始めた時刻と、それからの回数（`reclaim_key`）
     key_reclaims: Option<(Instant, u32)>,
+    /// macOS の許可の画面が出るかもしれない処理のうち、まだ終わっていないものの数（`allow_permission_prompt`）
+    permission_waits: u32,
 }
 
 /// パネルを作る。メインスレッドで呼ぶこと。ホットキーは `set_hotkey` で登録する。
@@ -101,11 +103,12 @@ pub fn setup(app: &AppHandle, show_at_launch: bool) -> Result<(), Box<dyn std::e
     app.manage(Mutex::new(DiveState {
         shown: false,
         seq: 0,
-        previous_app: other_front_app(),
+        previous_app: other_front_app(false),
         attached: false,
         show_when_attached: show_at_launch,
         hide_app_after_exit: false,
         key_reclaims: None,
+        permission_waits: 0,
     }));
 
     let window = app.get_webview_window(LABEL).ok_or("Sate の画面が見つからない")?;
@@ -126,10 +129,14 @@ pub fn setup(app: &AppHandle, show_at_launch: bool) -> Result<(), Box<dyn std::e
     // ほかのアプリが前面に来たら（Cmd+Tab で選んだとき、Dock、別の画面のクリックなど）隠す。
     // 隠したときに前面へ戻せるよう、いちばん最近のアプリを覚えておく
     observe(&center, unsafe { NSWorkspaceDidActivateApplicationNotification }, app, |app| {
-        let Some(pid) = other_front_app() else {
-            return;
-        };
-        app.state::<Mutex<DiveState>>().lock().unwrap().previous_app = Some(pid);
+        {
+            let mutex = app.state::<Mutex<DiveState>>();
+            let mut state = mutex.lock().unwrap();
+            let Some(pid) = other_front_app(state.permission_waits > 0) else {
+                return;
+            };
+            state.previous_app = Some(pid);
+        }
         on_main_thread_later(app, hide);
     });
     // Sate が前面に来たら（Cmd+Tab、Dock のクリックなど）出す。出すときに自分で前面にしたぶんは、もう出ているので何もしない。
@@ -186,7 +193,8 @@ fn reclaim_key(app: &AppHandle) {
         .frontmostApplication()
         .is_some_and(|front| front.processIdentifier() == std::process::id() as i32);
     // 奪われても AppKit の上ではキーのまま。キーでないなら、Sate の別の窓（フォルダを選ぶダイアログなど）が受け取っている
-    if !state.shown || !sate_is_front || !window.isKeyWindow() {
+    // 許可の画面を待っているあいだは、そちらに打てるようにしておく
+    if !state.shown || state.permission_waits > 0 || !sate_is_front || !window.isKeyWindow() {
         return;
     }
     let (since, count) = match state.key_reclaims {
@@ -234,18 +242,41 @@ fn on_main_thread_later(app: &AppHandle, f: fn(&AppHandle)) {
 /// Touch ID などの認証のダイアログを出す macOS のアプリ（coreautha）
 const AUTH_AGENT: &str = "com.apple.LocalAuthentication.UIAgent";
 
-/// 前面のアプリの pid。Sate か、認証のダイアログ（coreautha）なら `None`
+/// フォルダへのアクセスなどの許可の画面を出す macOS のアプリ
+const PERMISSION_AGENT: &str = "com.apple.UserNotificationCenter";
+
+/// 前面のアプリの pid。Sate か、認証のダイアログ（coreautha）なら `None`。
+/// `waiting_permission` なら、許可の画面（`allow_permission_prompt`）も `None`
 ///
 /// Private な文章のロック画面が出す Touch ID のダイアログ（biometric.rs）は Sate の画面の上に出て、クリックすると coreautha が
 /// 前面に来る。ほかのアプリに切り替えたのではないので、Sate の一部とみなして隠さない。隠すとダイアログが取り消されて
 /// macOS が前面を Sate に戻し、出し直したロック画面がまたダイアログを出す、を繰り返す（実機で確認済み）
-fn other_front_app() -> Option<i32> {
+fn other_front_app(waiting_permission: bool) -> Option<i32> {
     let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
     let pid = app.processIdentifier();
-    if pid == std::process::id() as i32 || app.bundleIdentifier().is_some_and(|id| id.to_string() == AUTH_AGENT) {
+    let bundle_id = app.bundleIdentifier().map(|id| id.to_string());
+    let part_of_sate = match bundle_id.as_deref() {
+        Some(AUTH_AGENT) => true,
+        // ほかのアプリの知らせも同じプロセスが出すので、Sate が待っているときだけ
+        Some(PERMISSION_AGENT) => waiting_permission,
+        _ => false,
+    };
+    if pid == std::process::id() as i32 || part_of_sate {
         return None;
     }
     Some(pid)
+}
+
+/// 初めて使うときに macOS が許可の画面を出して、答えるまで戻ってこない処理を動かす。メインスレッドでは呼ばないこと。
+///
+/// 許可の画面は Sate の画面の上（レベル 26）に出て、前面もそちらに移る。ほかのアプリに切り替えたのではないので、
+/// 終わるまで Sate の一部とみなして隠さない
+pub fn allow_permission_prompt<T>(app: &AppHandle, work: impl FnOnce() -> T) -> T {
+    let state = app.state::<Mutex<DiveState>>();
+    state.lock().unwrap().permission_waits += 1;
+    let result = work();
+    state.lock().unwrap().permission_waits -= 1;
+    result
 }
 
 /// プロセスがもう無いか。`NSRunningApplication` は終了を知るのが遅れ、前面が移った時点ではまだ生きている扱いのことがあるので、
@@ -321,7 +352,7 @@ pub fn show(app: &AppHandle) {
         state.show_when_attached = true;
         return;
     }
-    if let Some(pid) = other_front_app() {
+    if let Some(pid) = other_front_app(state.permission_waits > 0) {
         state.previous_app = Some(pid);
     }
     state.shown = true;
