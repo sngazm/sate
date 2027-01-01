@@ -10,6 +10,7 @@
 }
 
 .fileopen-panel {
+  position: relative;
   background: #2a2a28;
   border: 1px solid #3a3a38;
   border-radius: 10px;
@@ -47,26 +48,99 @@
 .fileopen-footer {
   display: flex;
   justify-content: flex-end;
-  align-items: center;
   padding: 6px 16px 0;
   flex-shrink: 0;
 }
 
+/* 小窓の下に離して出す。小窓の位置は、案内があってもなくても変えない */
 .fileopen-hint {
-  margin-right: auto;
-  padding-left: 8px;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin-top: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
   font-family: 'YuGothic', 'Yu Gothic', sans-serif;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text);
+  pointer-events: none; /* ここを押しても、小窓の外側と同じに閉じる */
 }
 
-.fileopen-hint kbd {
-  font-family: 'SF Mono', 'Menlo', monospace;
-  font-size: 11px;
-  background: #3a3a38;
-  border-radius: 4px;
-  padding: 2px 5px;
-  margin: 0 2px;
+.fileopen-keys {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fileopen-keys-plus {
+  font-size: 15px;
+  color: var(--text-muted);
+}
+
+/* キートップの絵。下の影が厚み */
+.fileopen-key {
+  height: 52px;
+  border-radius: 8px;
+  background: linear-gradient(#3c3c39, #333330);
+  border: 1px solid #4c4c48;
+  box-shadow: 0 4px 0 #1e1e1c, 0 6px 10px rgba(0, 0, 0, 0.45);
+  font-family: -apple-system, 'Helvetica Neue', sans-serif;
+  animation: fileopen-key-o 2.8s ease-in-out infinite;
+}
+
+.fileopen-key--cmd {
+  width: 68px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  font-size: 15px;
+  line-height: 1;
+  animation-name: fileopen-key-cmd;
+}
+
+.fileopen-key--cmd span:last-child {
+  font-size: 10px;
+}
+
+.fileopen-key--o {
+  width: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+}
+
+@keyframes fileopen-key-cmd {
+  0%, 20%, 62%, 100% {
+    transform: none;
+    box-shadow: 0 4px 0 #1e1e1c, 0 6px 10px rgba(0, 0, 0, 0.45);
+  }
+  26%, 56% {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 #1e1e1c, 0 2px 4px rgba(0, 0, 0, 0.45);
+  }
+}
+
+@keyframes fileopen-key-o {
+  0%, 34%, 54%, 100% {
+    transform: none;
+    box-shadow: 0 4px 0 #1e1e1c, 0 6px 10px rgba(0, 0, 0, 0.45);
+  }
+  40%, 48% {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 #1e1e1c, 0 2px 4px rgba(0, 0, 0, 0.45);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fileopen-key {
+    animation: none;
+  }
 }
 
 .fileopen-sort-btn {

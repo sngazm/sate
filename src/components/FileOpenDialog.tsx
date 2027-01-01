@@ -225,9 +225,6 @@ export default function FileOpenDialog({ visible, showShortcutHint, dirPath, onO
         )}
         {!query && (
           <div className="fileopen-footer">
-            {showShortcutHint && (
-              <div className="fileopen-hint">次からは <kbd>Cmd+O</kbd> で開いてみましょう</div>
-            )}
             <button
               type="button"
               className="fileopen-sort-btn"
@@ -237,7 +234,25 @@ export default function FileOpenDialog({ visible, showShortcutHint, dirPath, onO
             </button>
           </div>
         )}
+        {showShortcutHint && <ShortcutHint />}
       </div>
+    </div>
+  );
+}
+
+/** 一覧の小窓の下に出す案内。キーの絵は、⌘ を押したまま O を押す動きをする */
+function ShortcutHint() {
+  return (
+    <div className="fileopen-hint">
+      <div className="fileopen-keys" role="img" aria-label="Cmd+O">
+        <span className="fileopen-key fileopen-key--cmd">
+          <span>⌘</span>
+          <span>command</span>
+        </span>
+        <span className="fileopen-keys-plus">+</span>
+        <span className="fileopen-key fileopen-key--o">O</span>
+      </div>
+      <div>次からは Cmd+O で開いてみましょう</div>
     </div>
   );
 }
