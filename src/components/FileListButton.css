@@ -1,0 +1,27 @@
+/* 右隣のタイマーのアイコン（Timer.css）と見た目をそろえる */
+.file-list-btn {
+  position: fixed;
+  top: 20px;
+  left: 24px;
+  z-index: 48;
+  background: transparent;
+  border: none;
+  padding: 6px;
+  margin: -6px;
+  cursor: pointer;
+  color: var(--text-muted);
+  opacity: 0.35;
+  transition: opacity 200ms ease, color 200ms ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.file-list-btn:hover {
+  opacity: 0.85;
+  color: var(--text);
+}
+.file-list-btn:focus-visible {
+  outline: 1px solid var(--text-muted);
+  outline-offset: 2px;
+  border-radius: 4px;
+}

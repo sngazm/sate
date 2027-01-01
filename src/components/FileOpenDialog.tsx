@@ -7,6 +7,8 @@ import './FileOpenDialog.css';
 
 interface FileOpenDialogProps {
   visible: boolean;
+  /** ボタンから開いたとき、次からは Cmd+O で開けることを案内する */
+  showShortcutHint: boolean;
   dirPath: string;
   onOpen: (fileName: string) => void;
   onClose: () => void;
@@ -31,7 +33,7 @@ function renderSnippet(text: string) {
   );
 }
 
-export default function FileOpenDialog({ visible, dirPath, onOpen, onClose }: FileOpenDialogProps) {
+export default function FileOpenDialog({ visible, showShortcutHint, dirPath, onOpen, onClose }: FileOpenDialogProps) {
   const [items, setItems] = useState<DisplayItem[]>([]);
   const [query, setQuery] = useState('');
   const [sortOrder, setSortOrder] = useState<FileSortOrder>('created');
@@ -223,6 +225,9 @@ export default function FileOpenDialog({ visible, dirPath, onOpen, onClose }: Fi
         )}
         {!query && (
           <div className="fileopen-footer">
+            {showShortcutHint && (
+              <div className="fileopen-hint">次からは <kbd>Cmd+O</kbd> で開いてみましょう</div>
+            )}
             <button
               type="button"
               className="fileopen-sort-btn"

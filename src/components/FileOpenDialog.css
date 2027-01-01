@@ -47,8 +47,26 @@
 .fileopen-footer {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
   padding: 6px 16px 0;
   flex-shrink: 0;
+}
+
+.fileopen-hint {
+  margin-right: auto;
+  padding-left: 8px;
+  font-family: 'YuGothic', 'Yu Gothic', sans-serif;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.fileopen-hint kbd {
+  font-family: 'SF Mono', 'Menlo', monospace;
+  font-size: 11px;
+  background: #3a3a38;
+  border-radius: 4px;
+  padding: 2px 5px;
+  margin: 0 2px;
 }
 
 .fileopen-sort-btn {

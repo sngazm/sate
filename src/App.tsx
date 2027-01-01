@@ -4,6 +4,7 @@ import TitleInput from './components/TitleInput';
 import WordCount from './components/WordCount';
 import ShortcutHelp from './components/ShortcutHelp';
 import SettingsDialog from './components/SettingsDialog';
+import FileListButton from './components/FileListButton';
 import FileOpenDialog from './components/FileOpenDialog';
 import FileHeader from './components/FileHeader';
 import SideMemoLayer from './components/SideMemoLayer';
@@ -61,6 +62,8 @@ function App() {
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showFileOpen, setShowFileOpen] = useState(false);
+  // 一覧を左上のボタンから開いた。Cmd+O で開けることを一覧の中で案内する
+  const [openedByButton, setOpenedByButton] = useState(false);
   const [showImagePicker, setShowImagePicker] = useState(false);
   // 画像を入れられなかったときの知らせ。しばらく出して消す
   const [notice, setNotice] = useState<string | null>(null);
@@ -353,7 +356,7 @@ function App() {
           });
         }
       }
-      if (e.metaKey && e.key === 'o') { e.preventDefault(); setShowFileOpen((v) => !v); }
+      if (e.metaKey && e.key === 'o') { e.preventDefault(); setOpenedByButton(false); setShowFileOpen((v) => !v); }
       if (e.metaKey && e.key === 'f') {
         e.preventDefault();
         if (!showShortcuts && !showSettings && !showFileOpen && !showImagePicker && !lockedRef.current) {
@@ -562,7 +565,8 @@ function App() {
         />
       )}
       {!rewindActive && !locked && <WordCount count={charCount} />}
-      {!rewindActive && <Timer />}
+      {!rewindActive && <FileListButton onClick={() => { setOpenedByButton(true); setShowFileOpen(true); }} />}
+      {!rewindActive && <Timer covered={anyModalOpen} />}
       <FindBar
         request={findRequest}
         editorViewRef={editorViewRef}
@@ -577,6 +581,7 @@ function App() {
       />
       <FileOpenDialog
         visible={showFileOpen}
+        showShortcutHint={openedByButton}
         dirPath={settings.baseDir}
         onOpen={openFile}
         onClose={() => setShowFileOpen(false)}

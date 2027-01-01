@@ -1,7 +1,7 @@
 .timer-anchor {
   position: fixed;
   top: 20px;
-  left: 24px;
+  left: 62px; /* 左隣に一覧ボタン（FileListButton.css） */
   z-index: 50;
   user-select: none;
   font-family: 'SF Mono', 'Menlo', monospace;
@@ -32,6 +32,12 @@
 }
 
 /* Setting popup */
+.timer-setting-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  cursor: default;
+}
 .timer-setting {
   background: #2a2a28;
   border: 1px solid #3a3a38;
@@ -89,6 +95,7 @@
 .timer-countdown {
   font-family: 'Crimson Pro', serif;
   font-size: 36px;
+  margin-top: -10px; /* 左隣の一覧ボタンと上下の中心をそろえる */
   font-weight: 300;
   color: var(--text-muted);
   opacity: 0;

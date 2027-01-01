@@ -11,7 +11,12 @@ function formatTime(totalSeconds: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
-export default function Timer() {
+interface TimerProps {
+  /** 一覧や環境設定などが上に重なっている。そのあいだの Esc は、重なっているほうを閉じるのに使う */
+  covered: boolean;
+}
+
+export default function Timer({ covered }: TimerProps) {
   const {
     mode,
     remainingSeconds,
@@ -68,12 +73,38 @@ export default function Timer() {
     }
   }, [remainingSeconds]);
 
+  // Esc で設定パネルを閉じる。本文や App の Esc（環境設定でオンなら Sate ごと隠す）より先に受けて、そちらへは渡さない
+  useEffect(() => {
+    if (mode !== 'setting' || covered) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      // IME の変換を取り消す Esc は IME に任せる
+      if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeSetting();
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [mode, covered, closeSetting]);
+
   const isRunning = mode === 'running' || mode === 'extending';
   const showCountdown = isRunning && (mouseActive || minuteFlash);
 
   return (
     <>
-      <div className="timer-anchor">
+      {/* 設定パネルの外側を押したらキャンセル。本文の上に敷いて、余白クリックとして本文へ届かないようにする */}
+      {mode === 'setting' && (
+        <div
+          className="timer-setting-backdrop"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.stopPropagation();
+            closeSetting();
+          }}
+        />
+      )}
+      {/* 押しても本文からフォーカスを取らない。閉じたらそのまま書き続けられるようにする */}
+      <div className="timer-anchor" onMouseDown={(e) => e.preventDefault()}>
         {mode === 'idle' && (
           <button
             className="timer-clock-btn"
