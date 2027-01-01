@@ -17,6 +17,7 @@ import { insertImages } from './components/imagePlugin';
 import { selectionAsQuery, stepSearch } from './components/searchPlugin';
 import { useFile } from './hooks/useFile';
 import { useSettings } from './hooks/useSettings';
+import { takeOpenHint } from './lib/openHint';
 import { usePublish } from './hooks/usePublish';
 import { initDatabase, getSnapshots, type SnapshotRecord } from './lib/db';
 import { reconcile } from './lib/reconcile';
@@ -62,8 +63,8 @@ function App() {
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showFileOpen, setShowFileOpen] = useState(false);
-  // 一覧を左上のボタンから開いた。Cmd+O で開けることを一覧の中で案内する
-  const [openedByButton, setOpenedByButton] = useState(false);
+  // 一覧を左上のボタンから初めて開いた。Cmd+O で開けることを案内する
+  const [showOpenHint, setShowOpenHint] = useState(false);
   const [showImagePicker, setShowImagePicker] = useState(false);
   // 画像を入れられなかったときの知らせ。しばらく出して消す
   const [notice, setNotice] = useState<string | null>(null);
@@ -356,7 +357,7 @@ function App() {
           });
         }
       }
-      if (e.metaKey && e.key === 'o') { e.preventDefault(); setOpenedByButton(false); setShowFileOpen((v) => !v); }
+      if (e.metaKey && e.key === 'o') { e.preventDefault(); setShowOpenHint(false); setShowFileOpen((v) => !v); }
       if (e.metaKey && e.key === 'f') {
         e.preventDefault();
         if (!showShortcuts && !showSettings && !showFileOpen && !showImagePicker && !lockedRef.current) {
@@ -565,7 +566,7 @@ function App() {
         />
       )}
       {!rewindActive && !locked && <WordCount count={charCount} />}
-      {!rewindActive && <FileListButton onClick={() => { setOpenedByButton(true); setShowFileOpen(true); }} />}
+      {!rewindActive && <FileListButton onClick={() => { setShowOpenHint(takeOpenHint()); setShowFileOpen(true); }} />}
       {!rewindActive && <Timer covered={anyModalOpen} />}
       <FindBar
         request={findRequest}
@@ -581,7 +582,7 @@ function App() {
       />
       <FileOpenDialog
         visible={showFileOpen}
-        showShortcutHint={openedByButton}
+        showShortcutHint={showOpenHint}
         dirPath={settings.baseDir}
         onOpen={openFile}
         onClose={() => setShowFileOpen(false)}

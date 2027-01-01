@@ -7,7 +7,7 @@ import './FileOpenDialog.css';
 
 interface FileOpenDialogProps {
   visible: boolean;
-  /** ボタンから開いたとき、次からは Cmd+O で開けることを案内する */
+  /** ボタンから初めて開いたとき、次からは Cmd+O で開けることを案内する */
   showShortcutHint: boolean;
   dirPath: string;
   onOpen: (fileName: string) => void;
