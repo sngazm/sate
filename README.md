@@ -24,7 +24,7 @@ macOS
 
 [Releases](https://github.com/sngazm/sate/releases) から最新の `.dmg` をダウンロードし、`Sate.app` を `/Applications` にコピーしてください。
 
-Apple の公証を受けているので、そのまま開けます（署名の名義は、作者の会社の Melta Inc. です）。
+Apple の公証を受けているので、そのまま開けます。
 
 ### ソースからビルド
 
