@@ -82,6 +82,7 @@ Sateは最初から最後までタイトルをつける必要はありません�
 | Cmd + N | 新しい文章を作る |
 | Cmd + , | 環境設定を開く |
 | Cmd + / | すべてのショートカットを表示する |
+| Cmd + V | コピーした画像を本文に入れる（右クリックの「画像を挿入…」からも選べる） |
 
 文章は `~/Documents/Sate/` に `.md` として保存されます。保存先は環境設定から変更できます。タイピングを止めて 1.5 秒後に自動保存されるので、保存の操作は要りません。
 
@@ -90,6 +91,7 @@ Sateは最初から最後までタイトルをつける必要はありません�
 | 内容 | 場所 |
 |---|---|
 | 文章（`.md`） | 環境設定で指定したフォルダ（既定 `~/Documents/Sate/`） |
+| 挿入した画像 | 文章のフォルダの中の `attachments/` |
 | 設定 | `~/Library/Application Support/club.image.sate/settings.json` |
 | 履歴・検索索引 | `~/Library/Application Support/club.image.sate/sate.db` |
 

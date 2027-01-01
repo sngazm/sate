@@ -1,5 +1,6 @@
 import Database from '@tauri-apps/plugin-sql';
 import { mkdir, exists, copyFile, remove, BaseDirectory } from '@tauri-apps/plugin-fs';
+import { replaceImages } from './images';
 
 // ---------------------------------------------------------------------------
 // DB singleton
@@ -274,7 +275,7 @@ export async function updateSearchIndex(
   if (content === null) return; // プライベートなら索引を残さない
   await d.execute(
     'INSERT INTO search_index (file_id, content) VALUES ($1, $2)',
-    [fileId, content],
+    [fileId, replaceImages(content)],
   );
 }
 

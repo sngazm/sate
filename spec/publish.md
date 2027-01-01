@@ -16,9 +16,12 @@
 | `SATE_FILE` | 公開用 md の一時ファイルパス |
 | `SATE_SLUG` | ファイル名から `.md` を除いたもの（例 `2026-10-07-001`） |
 | `SATE_TITLE` | タイトル（無ければ空文字） |
+| `SATE_IMAGES` | 記事で使っている画像を入れた一時フォルダのパス（画像が無ければ空文字）。実行後に削除される |
 
 - 公開用 md は frontmatter に `title`（あれば）と `date`（ファイル名先頭の日付）だけを持つ。
   `uuid` / `updated` / `memos` / `private` は **書き出さない**（余白メモの漏洩防止）
+- 本文の画像リンクは `attachments/ファイル名` のまま渡す。`SATE_IMAGES` のフォルダの直下に同じファイル名の画像があるので、
+  公開先で記事から見て `attachments/` にあたる場所へ写せば表示される。撮影場所の情報は外してある（[images.md](images.md)）
 - Private 指定の文書は公開できない（警告して中断）
 - コマンドの出力（stdout + stderr）は実行後にダイアログで表示する。終了コードが 0 以外なら失敗扱い
 - 公開状態の表示や公開停止は持たない。必要ならコマンド側・公開先側で扱う
@@ -32,6 +35,11 @@ cd "$(dirname "$0")"
 mkdir -p content
 cp "$SATE_FILE" "content/$SATE_SLUG.md"
 git add "content/$SATE_SLUG.md"
+if [ -n "$SATE_IMAGES" ]; then  # 画像のある記事
+  mkdir -p content/attachments
+  cp "$SATE_IMAGES"/* content/attachments/
+  git add content/attachments
+fi
 git commit -m "公開: $SATE_SLUG" || true  # 変更が無ければ commit は失敗するので無視
 git push
 ```

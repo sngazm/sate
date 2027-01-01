@@ -18,7 +18,7 @@
 - 上限なし。テキストは軽いので容量の心配は不要
 - アプリ専用ディレクトリ配下の `sate.db`（SQLite）に保存
   - macOS: `~/Library/Application Support/club.image.sate/sate.db`
-  - vault は `.md` のみで構成され、DB は同期対象外（iCloud / Obsidian と併用しても影響しない）
+  - vault は `.md` と挿入した画像（[images.md](images.md)）だけで構成され、DB は同期対象外（iCloud / Obsidian と併用しても影響しない）
 
 ## DBスキーマ
 

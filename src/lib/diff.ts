@@ -10,6 +10,8 @@
  * すべて `same` として返す（光る演出は出ないがクラッシュはしない）。
  */
 
+import { replaceImages } from './images';
+
 export type DiffTag = 'same' | 'added' | 'removed';
 
 export interface DiffLine {
@@ -45,7 +47,7 @@ const MAX_CHARS_FOR_PAIRING = 1500;
  * 取り除いて読みやすくする。装飾の見た目（太字表示など）は再現されない。
  */
 export function cleanMarkdownForDisplay(text: string): string {
-  return text
+  return replaceImages(text, '［画像］')
     // <br /> <br/> <br> を空白に置き換え（過去のスナップショットに残る空段落）
     .replace(/<br\s*\/?>/gi, ' ')
     // 強調記号（** ~~ __）を除去

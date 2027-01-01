@@ -44,7 +44,7 @@ Sate の画面は一つだけで、ふだんは隠れている。起動・ホッ
 `Cmd+W`・ほかのアプリへの切り替え（環境設定でオンなら `Esc` も）で隠す（`spec/dive.md`、`src-tauri/src/dive.rs`）。
 コードの中ではこの画面を「Dive」と呼ぶが、画面や環境設定には出さない（利用者には「Sate の画面」）。
 
-- **vault（ユーザーの .md）への書き込みは `src/lib/vaultWrite.ts` を通す。** 書き換える場所を一か所に集めておく
+- **vault（ユーザーの .md と挿入した画像）への書き込みは `src/lib/vaultWrite.ts` を通す。** 書き換える場所を一か所に集めておく
   （2026-06 のデータ消失の教訓）。`@tauri-apps/plugin-fs` の書き込み系を直接 import すると eslint（`no-restricted-imports`）で
   エラーになる。例外は `eslint.config.js` に理由付きで列挙している
 - **Rust からのイベントは `getCurrentWebviewWindow().listen` で受ける。**

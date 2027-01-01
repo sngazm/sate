@@ -16,6 +16,8 @@ import { searchPlugin } from './searchPlugin';
 import { controlCharFilterPlugin } from './controlCharFilterPlugin';
 import { imeCommitGuardPlugin } from './imeCommitGuardPlugin';
 import { lineBreakPlugin } from './lineBreakPlugin';
+import { createImagePlugin, createImageView, isImageSelected, justJumpedOverImage } from './imagePlugin';
+import type { ImageSource } from '../lib/images';
 import { toEditorMarkdown, fromEditorMarkdown } from '../lib/emptyLines';
 
 interface EditorComponentProps {
@@ -26,6 +28,9 @@ interface EditorComponentProps {
   onMemosChange: (memos: Memo[]) => void;
   editorViewRef: React.MutableRefObject<import('@milkdown/prose/view').EditorView | null>;
   containerRef: React.RefObject<HTMLDivElement | null>;
+  /** 文章の保存先。画像のリンク（attachments/…）をここから読む */
+  vaultDir: string;
+  onPasteImages: (images: ImageSource[]) => void;
   /** 作ったときに本文へフォーカスするか（Private な文章をロックして開いたときはしない。App.tsx） */
   autoFocus?: boolean;
 }
@@ -117,7 +122,7 @@ const typewriterScrollPlugin = $prose(() => {
         // ノード選択（区切り線など）は ProseMirror 標準のスクロールに任せる
         if (!(selection instanceof TextSelection)) return false;
         // 上下キーでの移動は WebKit のスクロールに任せる
-        if (Date.now() - verticalKeyAt < VERTICAL_KEY_WINDOW_MS) return true;
+        if (Date.now() - verticalKeyAt < VERTICAL_KEY_WINDOW_MS && !justJumpedOverImage()) return true;
 
         const scroller = scrollParent(view.dom as HTMLElement);
         if (!scroller) return false;
@@ -142,7 +147,8 @@ const selectionHighlightPlugin = $prose(() => {
     props: {
       decorations(state) {
         const { from, to } = state.selection;
-        if (from === to) return DecorationSet.empty;
+        // 画像は枠で示す（App.css）
+        if (from === to || isImageSelected(state.selection)) return DecorationSet.empty;
         return DecorationSet.create(state.doc, [
           Decoration.inline(from, to, {
             class: 'sate-selection',
@@ -154,9 +160,13 @@ const selectionHighlightPlugin = $prose(() => {
   });
 });
 
-function MilkdownEditor({ onChange, initialContent = '', memosRef, editorViewRef, containerRef, autoFocus = true }: Omit<EditorComponentProps, 'memos' | 'onMemosChange'>) {
+function MilkdownEditor({ onChange, initialContent = '', memosRef, editorViewRef, containerRef, vaultDir, onPasteImages, autoFocus = true }: Omit<EditorComponentProps, 'memos' | 'onMemosChange'>) {
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const onPasteImagesRef = useRef(onPasteImages);
+  useEffect(() => {
+    onPasteImagesRef.current = onPasteImages;
+  }, [onPasteImages]);
 
   // メモ位置追跡プラグイン（Widget Decoration なし）
   const memoPlugin = useRef(
@@ -185,7 +195,9 @@ function MilkdownEditor({ onChange, initialContent = '', memosRef, editorViewRef
       .use(commonmark)
       .use(history)
       .use(listener)
+      .use(createImageView(vaultDir))
       .use(imeCommitGuardPlugin)
+      .use(createImagePlugin((images) => onPasteImagesRef.current(images)))
       .use(lineBreakPlugin)
       .use(historyBoundaryPlugin)
       .use(typewriterScrollPlugin)
@@ -279,11 +291,11 @@ function MemoSync({ memos, onMemosChange }: { memos: Memo[]; onMemosChange: (mem
   return null;
 }
 
-export default function EditorComponent({ onChange, initialContent, memosRef, memos, onMemosChange, editorViewRef, containerRef, autoFocus }: EditorComponentProps) {
+export default function EditorComponent({ onChange, initialContent, memosRef, memos, onMemosChange, editorViewRef, containerRef, vaultDir, onPasteImages, autoFocus }: EditorComponentProps) {
   return (
     <MilkdownProvider>
       <ProsemirrorAdapterProvider>
-        <MilkdownEditor onChange={onChange} initialContent={initialContent} memosRef={memosRef} editorViewRef={editorViewRef} containerRef={containerRef} autoFocus={autoFocus} />
+        <MilkdownEditor onChange={onChange} initialContent={initialContent} memosRef={memosRef} editorViewRef={editorViewRef} containerRef={containerRef} vaultDir={vaultDir} onPasteImages={onPasteImages} autoFocus={autoFocus} />
         <MemoSync memos={memos} onMemosChange={onMemosChange} />
       </ProsemirrorAdapterProvider>
     </MilkdownProvider>

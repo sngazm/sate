@@ -11,6 +11,7 @@
 
 import { invoke } from '@tauri-apps/api/core';
 import YAML from 'yaml';
+import { attachmentsIn } from './images';
 
 /** Sate のファイル名から slug を導出（拡張子を除いたもの）。 */
 export function deriveSlug(fileName: string): string {
@@ -47,11 +48,14 @@ export function projectForPublish(input: PublishInput): string {
  * 公開用 md を書き出して公開コマンドを実行する。
  * @returns コマンドの出力（成功時）。失敗時は例外（終了コードと出力を含む）。
  */
-export async function runPublishCommand(command: string, input: PublishInput): Promise<string> {
+export async function runPublishCommand(command: string, vaultDir: string, input: PublishInput): Promise<string> {
   return await invoke<string>('run_publish_command', {
     command,
     slug: input.slug,
     title: input.title ?? '',
     content: projectForPublish(input),
+    vault: vaultDir,
+    // 使っている画像だけを渡す。位置情報は Rust が外す
+    images: attachmentsIn(input.body),
   });
 }

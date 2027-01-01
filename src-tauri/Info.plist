@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- 「画像を挿入…」の一覧を初めて開いたときに、macOS の許可の画面に出る説明（spec/images.md） -->
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>「画像を挿入…」の一覧に、デスクトップにある画像を並べるために使います。</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>「画像を挿入…」の一覧に、ダウンロードにある画像を並べるために使います。</string>
+</dict>
+</plist>

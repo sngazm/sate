@@ -1,0 +1,61 @@
+.imagepicker-panel {
+  width: 560px;
+  max-height: 560px;
+  padding-bottom: 12px;
+}
+
+.imagepicker-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  padding: 16px 20px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.imagepicker-item {
+  height: 92px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #222220;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.imagepicker-item--selected {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.imagepicker-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.imagepicker-item-name {
+  font-family: 'YuGothic', 'Yu Gothic', sans-serif;
+  font-size: 10px;
+  color: var(--text-muted);
+  padding: 8px;
+  overflow-wrap: anywhere;
+}
+
+.imagepicker-footer {
+  font-family: 'YuGothic', 'Yu Gothic', sans-serif;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--accent);
+  padding: 8px 24px 0;
+  flex-shrink: 0;
+}
+
+.imagepicker-footer-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-height: 1.6em;
+}

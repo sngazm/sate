@@ -3,6 +3,7 @@
 ## 目次
 
 - [editor.md](editor.md) — エディタ画面 — レイアウト、組版、タイプライタースクロール、制御文字
+- [images.md](images.md) — 画像の挿入 — 貼り付け、選ぶ一覧、保存場所、見え方
 - [files.md](files.md) — ファイル管理 — 命名規則、保存先
 - [frontmatter.md](frontmatter.md) — フロントマター — メタデータの形式、ファイル同一性の解決
 - [snapshots.md](snapshots.md) — スナップショット — SQLite DB、全文検索索引、Reconcile、タイムマシン（Rewind）UI
@@ -50,6 +51,8 @@ sate/
 │   │   ├── FileOpenDialog.tsx       # ファイル一覧・検索オーバーレイ
 │   │   ├── FindBar.tsx              # 文書内検索バー（Cmd+F）
 │   │   ├── LockScreen.tsx           # Private な文章のロック画面（PIN・Touch ID）
+│   │   ├── ImagePicker.tsx          # 挿入する画像を選ぶ一覧
+│   │   ├── imagePlugin.ts           # 本文の画像の表示と操作（ProseMirrorプラグイン）
 │   │   ├── RewindOverlay.tsx        # タイムマシン（Rewind）UI
 │   │   ├── SettingsDialog.tsx       # 環境設定
 │   │   ├── ShortcutHelp.tsx         # ショートカット一覧
@@ -67,6 +70,7 @@ sate/
 │   │   ├── db.ts                    # SQLiteアクセス層・全文検索・スナップショット
 │   │   ├── diff.ts                  # Rewind用の行差分
 │   │   ├── frontmatter.ts           # フロントマターのパース/ビルド
+│   │   ├── images.ts                # 挿入した画像の保存とリンク
 │   │   ├── pin.ts                   # Private な文章の PIN（ハッシュ・照合）
 │   │   └── reconcile.ts             # ファイルシステム ↔ DB 同期
 │   ├── App.tsx
@@ -75,7 +79,8 @@ sate/
 │   └── se/                          # 効果音（タイマー）
 # ユーザーの保存先フォルダ（アプリ外）
 # {vault}/
-# └── 2025-03-30-001.md       ← .mdファイル本体（vault には .md だけを置く）
+# ├── 2025-03-30-001.md       ← .mdファイル本体
+# └── attachments/            ← 本文に挿入した画像（images.md）
 #
 # アプリ専用ディレクトリ（OS の AppConfig）
 # macOS: ~/Library/Application Support/club.image.sate/

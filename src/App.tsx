@@ -11,6 +11,8 @@ import RewindOverlay from './components/RewindOverlay';
 import Timer from './components/Timer';
 import FindBar, { type FindRequest } from './components/FindBar';
 import LockScreen from './components/LockScreen';
+import ImagePicker from './components/ImagePicker';
+import { insertImages } from './components/imagePlugin';
 import { selectionAsQuery, stepSearch } from './components/searchPlugin';
 import { useFile } from './hooks/useFile';
 import { useSettings } from './hooks/useSettings';
@@ -19,9 +21,11 @@ import { initDatabase, getSnapshots, type SnapshotRecord } from './lib/db';
 import { reconcile } from './lib/reconcile';
 import { parseFrontMatter, type Memo } from './lib/frontmatter';
 import { diffLinesRich, cleanMarkdownForDisplay, type RichDiffLine } from './lib/diff';
-import { Selection } from '@milkdown/prose/state';
+import { replaceImages, saveImage, type ImageSource } from './lib/images';
+import { Selection, TextSelection } from '@milkdown/prose/state';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { Menu } from '@tauri-apps/api/menu';
 import { invoke } from '@tauri-apps/api/core';
 import { DEFAULT_HOTKEY } from './lib/shortcut';
 import { caretOf, restoreCaret, type Caret } from './lib/caret';
@@ -53,10 +57,13 @@ function App() {
     deleteCurrentFile,
     restoreSnapshot,
   } = useFile(settings?.baseDir ?? '');
-  const publish = usePublish(settings?.publishCommand, fileName, title, content);
+  const publish = usePublish(settings?.publishCommand, settings?.baseDir ?? '', fileName, title, content);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showFileOpen, setShowFileOpen] = useState(false);
+  const [showImagePicker, setShowImagePicker] = useState(false);
+  // 画像を入れられなかったときの知らせ。しばらく出して消す
+  const [notice, setNotice] = useState<string | null>(null);
   const [findRequest, setFindRequest] = useState<FindRequest | null>(null);
 
   // ---- Private な文章のロック（spec/private.md） ----
@@ -103,7 +110,7 @@ function App() {
 
   const charCount = useMemo(() => {
     if (!content) return 0;
-    const paragraphs = content.split(/\n\n/);
+    const paragraphs = replaceImages(content).split(/\n\n/);
     let count = 0;
     for (let i = 0; i < paragraphs.length; i++) {
       const text = paragraphs[i].replace(/<[^>]*>/g, '').replace(/\s/g, '');
@@ -189,7 +196,7 @@ function App() {
   // モーダル（ファイルを開く / 設定 / ショートカット）を閉じたらエディタにフォーカスを戻す。
   // ProseMirror の選択範囲は state に残っているので、focus するだけでキャレット位置が復元される。
   // ファイルを開いた場合はエディタが作り直されて旧 view は破棄済みなので、ここでは触らない。
-  const anyModalOpen = showFileOpen || showSettings || showShortcuts;
+  const anyModalOpen = showFileOpen || showSettings || showShortcuts || showImagePicker;
   const wasModalOpenRef = useRef(false);
   useEffect(() => {
     if (wasModalOpenRef.current && !anyModalOpen) {
@@ -205,14 +212,17 @@ function App() {
   // mousedown と mouseup の共通祖先（.editor-container 等）で発火し、target が
   // ProseMirror の外になる。それを「余白クリック」と誤認して選択を潰さないようにする。
   const pressStartedInEditorRef = useRef(false);
+  // 右クリックすると WebKit がその場の単語を選ぶので、押した時点で何も選んでいなかったかを覚えておく
+  const nothingSelectedRef = useRef(true);
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
+    nothingSelectedRef.current = editorViewRef.current?.state.selection.empty ?? false;
     pressStartedInEditorRef.current = !!(e.target as HTMLElement).closest('.ProseMirror');
   }, []);
 
   const handleClick = useCallback((e: React.MouseEvent) => {
     if (rewindActive || locked) return;
     if (pressStartedInEditorRef.current) return;
-    if (showShortcuts || showSettings) return;
+    if (showShortcuts || showSettings || showImagePicker) return;
     const target = e.target as HTMLElement;
     if (target.closest('.title-input')) return;
     // ProseMirror 内部のクリックは通常動作に任せる
@@ -227,7 +237,58 @@ function App() {
       : Selection.atEnd(view.state.doc);
     view.dispatch(view.state.tr.setSelection(selection).scrollIntoView());
     view.focus();
-  }, [showShortcuts, showSettings, rewindActive, locked]);
+  }, [showShortcuts, showSettings, showImagePicker, rewindActive, locked]);
+
+  // ---- 画像の挿入（spec/images.md） ----
+  const baseDir = settings?.baseDir;
+  const addImages = useCallback(async (images: ImageSource[]) => {
+    const view = editorViewRef.current;
+    if (!view || !fileName || !baseDir) return;
+    const srcs: string[] = [];
+    for (const image of images) {
+      try {
+        srcs.push(await saveImage(baseDir, fileName, image));
+      } catch (err) {
+        console.error('Failed to save image:', err);
+        setNotice('画像を入れられませんでした');
+      }
+    }
+    // 保存しているあいだに別の文章へ切り替えていたら入れない
+    if (srcs.length > 0 && !view.isDestroyed) insertImages(view, srcs);
+  }, [fileName, baseDir]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  // 本文を右クリックしたとき、文字を選んでいなければ「画像を挿入…」のあるメニューを出す。選んでいれば標準のメニューのまま
+  const handleContextMenu = useCallback(async (e: React.MouseEvent) => {
+    const view = editorViewRef.current;
+    if (!view || view.isDestroyed || locked || rewindActive || !nothingSelectedRef.current) return;
+    if ((e.target as HTMLElement).closest('input, textarea')) return;
+    e.preventDefault();
+    // 右クリックした所に入るように、キャレットを移す。余白なら今の位置のまま
+    const inText = (e.target as HTMLElement).closest('.ProseMirror');
+    const pos = inText ? view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos : undefined;
+    const { doc, selection } = view.state;
+    const caret = pos === undefined ? selection : TextSelection.near(doc.resolve(pos));
+    view.dispatch(view.state.tr.setSelection(caret));
+    view.focus();
+    try {
+      const menu = await Menu.new({
+        items: [
+          { item: 'Paste', text: '貼り付け' },
+          { item: 'Separator' },
+          { id: 'insert-image', text: '画像を挿入…', action: () => setShowImagePicker(true) },
+        ],
+      });
+      await menu.popup();
+    } catch (err) {
+      console.error('Failed to show context menu:', err);
+    }
+  }, [locked, rewindActive]);
 
   // Cmd を押しながらのホイールで Rewind モードに入る/移動する
   useEffect(() => {
@@ -240,7 +301,7 @@ function App() {
         return;
       }
       // モーダルが開いてる時と、Private な文章をロックしているときは無視
-      if (showShortcuts || showSettings || showFileOpen || lockedRef.current) return;
+      if (showShortcuts || showSettings || showFileOpen || showImagePicker || lockedRef.current) return;
 
       e.preventDefault();
       // まだ Rewind モードでなければ起動
@@ -267,7 +328,7 @@ function App() {
     };
     window.addEventListener('wheel', handleWheel, { passive: false });
     return () => window.removeEventListener('wheel', handleWheel);
-  }, [enterRewind, stepRewind, showShortcuts, showSettings, showFileOpen]);
+  }, [enterRewind, stepRewind, showShortcuts, showSettings, showFileOpen, showImagePicker]);
 
   const escToClose = settings?.escToClose ?? false;
   useEffect(() => {
@@ -295,7 +356,7 @@ function App() {
       if (e.metaKey && e.key === 'o') { e.preventDefault(); setShowFileOpen((v) => !v); }
       if (e.metaKey && e.key === 'f') {
         e.preventDefault();
-        if (!showShortcuts && !showSettings && !showFileOpen && !lockedRef.current) {
+        if (!showShortcuts && !showSettings && !showFileOpen && !showImagePicker && !lockedRef.current) {
           // エディタで選択中のテキストがあれば検索語にする。
           // 検索欄にいるときに押し直した場合は、エディタに残っている古い選択で
           // 入力中のクエリを上書きしないよう、エディタにフォーカスがあるときだけ見る。
@@ -316,6 +377,7 @@ function App() {
         if (showSettings) { e.preventDefault(); setShowSettings(false); }
         else if (showShortcuts) { e.preventDefault(); setShowShortcuts(false); }
         else if (showFileOpen) { e.preventDefault(); setShowFileOpen(false); }
+        else if (showImagePicker) { e.preventDefault(); setShowImagePicker(false); }
         else if (findRequest) { e.preventDefault(); setFindRequest(null); }
         // 環境設定でオンなら Esc でも隠す。IME の変換を取り消す Esc は除く。WebKit は compositionend を
         // 先に投げるので、その Esc の isComposing は false になっている。IME が処理したキーは keyCode が 229
@@ -324,12 +386,13 @@ function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [escToClose, showShortcuts, showSettings, showFileOpen, findRequest, saveFile, initFile, content, rewindActive, exitRewind, commitRewind, stepRewind]);
+  }, [escToClose, showShortcuts, showSettings, showFileOpen, showImagePicker, findRequest, saveFile, initFile, content, rewindActive, exitRewind, commitRewind, stepRewind]);
 
   // ファイルが切り替わったら（新規含め）Rewind と文書内検索は強制終了。Private な文章をロックしたときも
   useEffect(() => {
     exitRewind();
     setFindRequest(null);
+    setShowImagePicker(false);
   }, [fileName, locked, exitRewind]);
 
   // ロック画面から開けたら、本文へフォーカスを戻す。キャレットは ProseMirror の state に残っている
@@ -452,13 +515,15 @@ function App() {
   return (
     <div className={`app${locked ? ' app-locked' : ''}`} ref={appRef} onClick={handleClick} onMouseDown={handleMouseDown}>
       {/* ロック中は本文を見えなくしてフォーカスもさせない。作り直さないので、開けたら Undo の履歴もキャレットもそのまま */}
-      <div className="editor-container" ref={editorContainerRef} inert={locked}>
+      <div className="editor-container" ref={editorContainerRef} inert={locked} onContextMenu={handleContextMenu}>
         <div className="editor-wrapper">
           <TitleInput key={`title-${fileName}-${reloadKey}`} value={title} onChange={updateTitle} editorViewRef={editorViewRef} />
           <EditorComponent
             key={`${fileName}-${reloadKey}`}
             initialContent={content}
             onChange={updateContent}
+            vaultDir={settings.baseDir}
+            onPasteImages={addImages}
             memosRef={memosRef}
             memos={memos}
             onMemosChange={updateMemos}
@@ -516,6 +581,16 @@ function App() {
         onOpen={openFile}
         onClose={() => setShowFileOpen(false)}
       />
+      {showImagePicker && (
+        <ImagePicker
+          onPick={(path) => {
+            setShowImagePicker(false);
+            addImages([{ path }]);
+          }}
+          onClose={() => setShowImagePicker(false)}
+        />
+      )}
+      {notice && <div className="notice" role="status">{notice}</div>}
       {rewindActive && rewindView && (
         <RewindOverlay
           snapshots={snapshots}

@@ -7,6 +7,7 @@
  */
 
 import YAML from 'yaml';
+import { replaceImages } from './images';
 
 export interface Memo {
   id: string;
@@ -129,7 +130,7 @@ export function extractFirstLine(body: string, maxLength = 100): string | null {
   const parts: string[] = [];
   let total = 0;
 
-  for (const line of body.split('\n')) {
+  for (const line of replaceImages(body).split('\n')) {
     const trimmed = line.replace(/^#+\s*/, '').trim();
     if (!trimmed) continue;
 

@@ -13,6 +13,7 @@ export interface PublishResult {
  */
 export function usePublish(
   publishCommand: string | undefined,
+  vaultDir: string,
   fileName: string | null,
   title: string | null,
   content: string,
@@ -25,7 +26,7 @@ export function usePublish(
     }
     setBusy(true);
     try {
-      const output = await runPublishCommand(publishCommand, {
+      const output = await runPublishCommand(publishCommand, vaultDir, {
         title,
         slug: deriveSlug(fileName),
         body: content,
@@ -36,7 +37,7 @@ export function usePublish(
     } finally {
       setBusy(false);
     }
-  }, [publishCommand, fileName, title, content]);
+  }, [publishCommand, vaultDir, fileName, title, content]);
 
   return {
     configured: !!publishCommand,
